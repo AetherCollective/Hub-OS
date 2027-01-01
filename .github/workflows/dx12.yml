@@ -23,15 +23,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Select newest stable 0.114 release and check out its exact source
+      - name: Select latest official stable release and check out its exact source
         id: sync
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag=$(gh api --paginate 'repos/Hub-OS/Hub-OS/releases?per_page=100' \
-            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' |
-            grep -E '^0\.114\.[0-9]+$' | sort -V | tail -1)
-          [[ "$tag" =~ ^0\.114\.[0-9]+$ ]]
+          tag=$(gh api repos/Hub-OS/Hub-OS/releases/latest \
+            --jq 'select(.draft == false and .prerelease == false) | .tag_name')
+          [[ "$tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Expected a stable Hub OS release tag"; exit 1; }
           git fetch --no-tags https://github.com/Hub-OS/Hub-OS.git "refs/tags/$tag"
           rev=$(git rev-parse 'FETCH_HEAD^{commit}')
           echo "Selected $tag at $rev"
@@ -42,7 +41,7 @@ jobs:
           fi
           git switch --detach "$rev"
           git restore --source="$GITHUB_SHA" --worktree -- .github/dx12.mjs
-          python3 -c 'import sys,tomllib; v=tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"]; sys.exit(0 if v==sys.argv[1] else "Release version mismatch: "+v)' "$tag"
+          python3 -c 'import sys,tomllib; v=tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"]; sys.exit(0 if v==sys.argv[1] else "Release version mismatch: "+v)' "${tag#v}"
           echo "revision=$rev" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "stamp=$stamp" >> "$GITHUB_OUTPUT"
