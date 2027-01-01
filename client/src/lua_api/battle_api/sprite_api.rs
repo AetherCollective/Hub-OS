@@ -1,13 +1,12 @@
 use super::errors::{invalid_font_name, sprite_not_found};
 use super::{BattleLuaApi, HUD_TABLE, SPRITE_TABLE, TEXT_STYLE_TABLE};
 use crate::battle::SharedBattleResources;
-use crate::bindable::{GenerationalIndex, LuaColor, LuaRect, LuaVector, SpriteColorMode};
+use crate::bindable::{GenerationalIndex, LuaColor, LuaVector, SpriteColorMode};
 use crate::lua_api::helpers::{absolute_path, inherit_metatable};
 use crate::render::ui::{FontName, GlyphAtlas, TextStyle};
 use crate::render::{SpriteNode, SpriteShaderEffect};
 use crate::resources::Globals;
 use crate::structures::{SlotMap, TreeIndex};
-use framework::math::Rect;
 use framework::prelude::{GameIO, Vec2};
 use std::sync::Arc;
 
@@ -279,10 +278,6 @@ pub fn inject_sprite_api(lua_api: &mut BattleLuaApi) {
         lua.pack_multi(children_table)
     });
 
-    getter(lua_api, "offset_multi", |node, _, _: ()| {
-        let offset = node.offset();
-        Ok((offset.x, offset.y))
-    });
     getter(lua_api, "offset", |node, _, _: ()| {
         Ok(LuaVector::from(node.offset()))
     });
@@ -291,31 +286,6 @@ pub fn inject_sprite_api(lua_api: &mut BattleLuaApi) {
         Ok(())
     });
 
-    getter(lua_api, "crop_multi", |node, _, _: ()| {
-        let Rect {
-            x,
-            y,
-            width,
-            height,
-        } = node.frame();
-        Ok((x, y, width, height))
-    });
-    getter(lua_api, "crop", |node, _, _: ()| {
-        Ok(LuaRect::from(node.frame()))
-    });
-    setter(
-        lua_api,
-        "set_crop",
-        |node, _, (x, y, w, h): (f32, f32, f32, f32)| {
-            node.set_frame(Rect::new(x, y, w, h));
-            Ok(())
-        },
-    );
-
-    getter(lua_api, "origin_multi", |node, _, _: ()| {
-        let offset = node.origin();
-        Ok((offset.x, offset.y))
-    });
     getter(lua_api, "origin", |node, _, _: ()| {
         Ok(LuaVector::from(node.origin()))
     });
@@ -324,10 +294,6 @@ pub fn inject_sprite_api(lua_api: &mut BattleLuaApi) {
         Ok(())
     });
 
-    getter(lua_api, "scale_multi", |node, _, _: ()| {
-        let offset = node.scale();
-        Ok((offset.x, offset.y))
-    });
     getter(lua_api, "scale", |node, _, _: ()| {
         Ok(LuaVector::from(node.scale()))
     });
@@ -336,10 +302,6 @@ pub fn inject_sprite_api(lua_api: &mut BattleLuaApi) {
         Ok(())
     });
 
-    getter(lua_api, "size_multi", |node, _, _: ()| {
-        let offset = node.size();
-        Ok((offset.x, offset.y))
-    });
     setter(lua_api, "size", |node, _, _: ()| {
         Ok(LuaVector::from(node.size()))
     });
@@ -608,7 +570,7 @@ fn getter<P, R>(
     name: &str,
     callback: for<'lua> fn(&SpriteNode, &'lua rollback_mlua::Lua, P) -> rollback_mlua::Result<R>,
 ) where
-    R: for<'lua> rollback_mlua::IntoLuaMulti<'lua> + 'static,
+    R: for<'lua> rollback_mlua::IntoLua<'lua> + 'static,
     P: for<'lua> rollback_mlua::FromLuaMulti<'lua> + 'static,
 {
     lua_api.add_dynamic_function(SPRITE_TABLE, name, move |api_ctx, lua, params| {

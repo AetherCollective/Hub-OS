@@ -1,6 +1,5 @@
 use super::*;
 use crate::render::ui::{PackageListing, PackagePreviewData};
-use crate::resources::StringInterner;
 use packets::structures::FileHash;
 use serde::Deserialize;
 use std::sync::Arc;
@@ -15,7 +14,7 @@ struct ResourceMeta {
     preview_texture_path: String,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct ResourcePackage {
     pub package_info: PackageInfo,
     pub name: Arc<str>,
@@ -69,11 +68,7 @@ impl Package for ResourcePackage {
         }
     }
 
-    fn load_new(
-        _: &mut StringInterner,
-        package_info: PackageInfo,
-        package_table: toml::Table,
-    ) -> Self {
+    fn load_new(package_info: PackageInfo, package_table: toml::Table) -> Self {
         let mut package = Self {
             package_info,
             long_name: Default::default(),

@@ -1,4 +1,4 @@
-use crate::bindable::CardClass;
+use crate::bindable::{CardClass, Element};
 use crate::saves::BlockShape;
 use packets::address_parsing::uri_encode;
 use packets::structures::{BlockColor, FileHash, PackageId};
@@ -33,8 +33,10 @@ pub struct PackageResponseMeta {
     pub health: i32,
 
     // players and cards
-    pub element: String,
-    pub secondary_element: String,
+    #[serde(deserialize_with = "deserialize_element")]
+    pub element: Element,
+    #[serde(deserialize_with = "deserialize_element")]
+    pub secondary_element: Element,
 
     // cards
     #[serde(deserialize_with = "deserialize_card_class")]
@@ -73,7 +75,6 @@ pub struct PackageResponseDependencies {
     pub encounters: Vec<PackageId>,
     pub characters: Vec<PackageId>,
     pub libraries: Vec<PackageId>,
-    pub elements: Vec<PackageId>,
     pub statuses: Vec<PackageId>,
     pub cards: Vec<PackageId>,
     pub tile_states: Vec<PackageId>,
@@ -92,6 +93,17 @@ pub struct PackageResponse {
     pub creator: String,
     #[serde(default, deserialize_with = "deserialize_hash")]
     pub hash: FileHash,
+}
+
+pub fn deserialize_element<'de, D>(deserializer: D) -> Result<Element, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let Ok(s) = String::deserialize(deserializer) else {
+        return Ok(Default::default());
+    };
+
+    Ok(Element::from(s))
 }
 
 pub fn deserialize_card_class<'de, D>(deserializer: D) -> Result<CardClass, D::Error>

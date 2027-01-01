@@ -1,10 +1,8 @@
-use super::{CardClass, HitFlag, HitFlags};
+use super::{CardClass, Element, HitFlag, HitFlags};
 use crate::ResourcePaths;
-use crate::battle::{ElementRegistry, StatusRegistry};
+use crate::battle::StatusRegistry;
 use crate::bindable::SpriteColorMode;
-use crate::packages::{
-    CardPackage, CardPackageStatusDuration, ElementName, PackageId, PackageNamespace,
-};
+use crate::packages::{CardPackage, CardPackageStatusDuration, PackageId, PackageNamespace};
 use crate::render::ui::{ElementSprite, FontName, TextStyle};
 use crate::render::{FrameTime, SpriteColorQueue, SpriteNode};
 use crate::resources::BATTLE_INFO_SHADOW_COLOR;
@@ -15,11 +13,7 @@ use std::sync::Arc;
 use structures::collections::VecMap;
 
 #[derive(Clone, PartialEq, Eq)]
-pub struct CardProperties<
-    Element = usize,
-    Flags = HitFlags,
-    DurationMap = VecMap<HitFlags, FrameTime>,
-> {
+pub struct CardProperties<L = HitFlags, D = VecMap<HitFlags, FrameTime>> {
     pub package_id: PackageId,
     pub namespace: Option<PackageNamespace>,
     pub code: String,
@@ -31,8 +25,8 @@ pub struct CardProperties<
     pub secondary_element: Element,
     pub card_class: CardClass,
     pub limit: usize,
-    pub hit_flags: Flags,
-    pub status_durations: DurationMap,
+    pub hit_flags: L,
+    pub status_durations: D,
     pub can_boost: bool,
     pub can_charge: bool,
     pub time_freeze: bool,
@@ -43,9 +37,7 @@ pub struct CardProperties<
     pub tags: Vec<Arc<str>>,
 }
 
-impl<Element: Default, Flags: Default, DurationMap: Default> Default
-    for CardProperties<Element, Flags, DurationMap>
-{
+impl<L: Default, F: Default> Default for CardProperties<L, F> {
     fn default() -> Self {
         Self {
             package_id: PackageId::new_blank(),
@@ -55,8 +47,8 @@ impl<Element: Default, Flags: Default, DurationMap: Default> Default
             damage: 0,
             boosted_damage: 0,
             recover: 0,
-            element: Element::default(),
-            secondary_element: Element::default(),
+            element: Element::None,
+            secondary_element: Element::None,
             time_freeze: false,
             card_class: CardClass::Standard,
             limit: 0,
@@ -73,7 +65,7 @@ impl<Element: Default, Flags: Default, DurationMap: Default> Default
     }
 }
 
-impl<Element, Flags, DurationMap> CardProperties<Element, Flags, DurationMap> {
+impl<L, F> CardProperties<L, F> {
     pub fn can_time_freeze_counter(&self) -> bool {
         self.time_freeze && !self.skip_time_freeze_intro
     }
@@ -149,12 +141,10 @@ impl<Element, Flags, DurationMap> CardProperties<Element, Flags, DurationMap> {
         text_style
     }
 
-    pub fn create_preview_tree<'a>(
+    pub fn create_preview_tree(
         &self,
         game_io: &GameIO,
         namespace: PackageNamespace,
-        is_none: impl Fn(&Element) -> bool,
-        resolve_icon_path: impl Fn(&Element) -> &'a str,
     ) -> Tree<SpriteNode> {
         const PREVIEW_OFFSET: Vec2 = Vec2::new(0.0, 24.0);
         const ELEMENT_OFFSET: Vec2 = Vec2::new(-23.0, 49.0);
@@ -173,30 +163,16 @@ impl<Element, Flags, DurationMap> CardProperties<Element, Flags, DurationMap> {
         let mut sprite_tree = Tree::<SpriteNode>::new(root_node);
 
         // secondary_element
-        let root_index = sprite_tree.root_index();
-
-        if !is_none(&self.secondary_element)
-            && let Some(element_index) = ElementSprite::insert_node(
-                &mut sprite_tree,
-                root_index,
-                game_io,
-                resolve_icon_path(&self.secondary_element),
-            )
-            && let Some(element_node) = sprite_tree.get_mut(element_index)
-        {
-            element_node.set_offset(ELEMENT2_OFFSET);
+        if self.secondary_element != Element::None {
+            let mut element_node = ElementSprite::new_node(game_io, self.secondary_element);
+            element_node.set_origin(-ELEMENT2_OFFSET);
+            sprite_tree.insert_root_child(element_node);
         }
 
         // element
-        if let Some(element_index) = ElementSprite::insert_node(
-            &mut sprite_tree,
-            root_index,
-            game_io,
-            resolve_icon_path(&self.element),
-        ) && let Some(element_node) = sprite_tree.get_mut(element_index)
-        {
-            element_node.set_offset(ELEMENT_OFFSET);
-        }
+        let mut element_node = ElementSprite::new_node(game_io, self.element);
+        element_node.set_origin(-ELEMENT_OFFSET);
+        sprite_tree.insert_root_child(element_node);
 
         // code
         let mut text_style = TextStyle::new(game_io, FontName::Thick);
@@ -234,13 +210,9 @@ impl<Element, Flags, DurationMap> CardProperties<Element, Flags, DurationMap> {
     }
 }
 
-impl CardProperties<ElementName, Vec<String>, VecMap<String, CardPackageStatusDuration>> {
-    pub fn to_bindable(
-        &self,
-        element_registry: &ElementRegistry,
-        status_registry: &StatusRegistry,
-    ) -> CardProperties {
-        CardProperties {
+impl CardProperties<Vec<String>, VecMap<String, CardPackageStatusDuration>> {
+    pub fn to_bindable(&self, registry: &StatusRegistry) -> CardProperties<HitFlags> {
+        CardProperties::<HitFlags> {
             package_id: self.package_id.clone(),
             namespace: self.namespace,
             code: self.code.clone(),
@@ -248,28 +220,24 @@ impl CardProperties<ElementName, Vec<String>, VecMap<String, CardPackageStatusDu
             damage: self.damage,
             boosted_damage: self.boosted_damage,
             recover: self.recover,
-            element: element_registry
-                .get_index(&self.element)
-                .unwrap_or_default(),
-            secondary_element: element_registry
-                .get_index(&self.secondary_element)
-                .unwrap_or_default(),
+            element: self.element,
+            secondary_element: self.secondary_element,
             card_class: self.card_class,
             limit: self.limit,
             hit_flags: self
                 .hit_flags
                 .iter()
-                .map(|flag| HitFlag::from_str(status_registry, flag))
+                .map(|flag| HitFlag::from_str(registry, flag))
                 .fold(0, |acc, flag| acc | flag),
             status_durations: VecMap::from_unique_vec(
                 self.status_durations
                     .iter()
                     .map(|(name, duration)| {
-                        let flag = HitFlag::from_str(status_registry, name);
+                        let flag = HitFlag::from_str(registry, name);
 
                         let duration = match duration {
                             CardPackageStatusDuration::Level(level) => {
-                                status_registry.duration_for(flag, *level)
+                                registry.duration_for(flag, *level)
                             }
                             CardPackageStatusDuration::Duration(frames) => *frames,
                         };

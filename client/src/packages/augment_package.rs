@@ -2,7 +2,6 @@ use super::*;
 use crate::bindable::BlockColor;
 use crate::bindable::SwitchDriveSlot;
 use crate::render::ui::{PackageListing, PackagePreviewData};
-use crate::resources::StringInterner;
 use crate::saves::BlockShape;
 use packets::structures::FileHash;
 use serde::Deserialize;
@@ -43,7 +42,7 @@ struct AugmentMeta {
     limit: Option<usize>,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct AugmentPackage {
     pub package_info: PackageInfo,
     pub name: Arc<str>,
@@ -121,11 +120,7 @@ impl Package for AugmentPackage {
         }
     }
 
-    fn load_new(
-        _: &mut StringInterner,
-        package_info: PackageInfo,
-        package_table: toml::Table,
-    ) -> Self {
+    fn load_new(package_info: PackageInfo, package_table: toml::Table) -> Self {
         let mut package = AugmentPackage {
             package_info,
             ..Default::default()

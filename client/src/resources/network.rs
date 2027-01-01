@@ -350,12 +350,12 @@ fn resolve_network_interface() -> u32 {
     }
 
     // avoid interfaces that look like a cellular network
-    let non_cellular_interface = interfaces.iter().find(|interface| {
+    let wifi_interface = interfaces.iter().find(|interface| {
         let flags = interface.flags();
         !flags.contains(Flags::POINTOPOINT)
     });
 
-    if let Some(interface) = non_cellular_interface {
+    if let Some(interface) = wifi_interface {
         return interface.index();
     }
 

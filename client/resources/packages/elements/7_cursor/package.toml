@@ -1,7 +1,0 @@
-[package]
-category = "element"
-id = "dev.hubos.Elements.07.Cursor"
-name = "Cursor"
-icon_texture_path = "icon.png"
-element_name = "Cursor"
-weaknesses = ["Wind"]

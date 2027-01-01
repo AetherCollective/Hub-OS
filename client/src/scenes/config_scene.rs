@@ -282,27 +282,9 @@ impl ConfigScene {
             )
         };
 
-        let mut list: Vec<Box<dyn UiNode>> = vec![
+        vec![
             create_button("config-change-nickname-label", Event::RequestNicknameChange),
             create_button("config-sync-data-label", Event::SyncData),
-        ];
-
-        let globals = Globals::from_resources(game_io);
-
-        if globals.debug_visible {
-            list.push(Box::new(UiConfigToggle::new(
-                game_io,
-                "config-ipv4-only",
-                config.borrow().ipv4_only,
-                config.clone(),
-                |_, mut config| {
-                    config.ipv4_only = !config.ipv4_only;
-                    config.ipv4_only
-                },
-            )));
-        }
-
-        list.extend::<[Box<dyn UiNode>; _]>([
             Box::new(UiConfigCycle::new(
                 game_io,
                 "config-relay-label",
@@ -357,9 +339,7 @@ impl ConfigScene {
                 },
             )),
             create_button("config-clear-cache-label", Event::ClearCache),
-        ]);
-
-        list
+        ]
     }
 
     fn generate_video_menu(
@@ -971,25 +951,8 @@ impl ConfigScene {
                     ResourcePaths::game_folder().to_string() + "third_party_licenses.html",
                 ),
             ),
-            Box::new(
-                UiButton::new_translated_with_args(
-                    game_io,
-                    FontName::Thick,
-                    "config-version-label",
-                    vec![("version", env!("CARGO_PKG_VERSION").into())],
-                )
-                .on_activate({
-                    let url = "https://github.com/Hub-OS/Hub-OS/releases";
-                    let event_sender = event_sender.clone();
-
-                    move || {
-                        let event = Event::OpenLink(url.to_string());
-                        let _ = event_sender.send(event);
-                    }
-                }),
-            ),
             #[cfg(debug_assertions)]
-            create_button("config-view-fonts-label", Event::ViewFonts),
+            create_button("View Fonts", Event::ViewFonts),
         ]
     }
 }

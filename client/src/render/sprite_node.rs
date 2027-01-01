@@ -74,10 +74,6 @@ impl SpriteNode {
         animator.apply(&mut self.sprite);
     }
 
-    pub fn frame(&self) -> Rect {
-        self.sprite.frame()
-    }
-
     pub fn set_frame(&mut self, frame: Rect) {
         self.sprite.set_frame(frame);
     }

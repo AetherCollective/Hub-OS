@@ -351,8 +351,6 @@ impl SyncDataScene {
                     }
                 }
                 MulticastPacket::RequestSync { uuid } => {
-                    log::debug!("Received Sync Request from {addr:?}");
-
                     if uuid != MulticastPacket::local_uuid() {
                         // not for us
                         continue;
@@ -641,9 +639,7 @@ impl SyncDataScene {
                         "sync-data-complete-message"
                     };
 
-                    let globals = Globals::from_resources_mut(game_io);
-                    globals.element_map.rebuild(&globals.element_packages);
-                    globals.string_interner.sweep();
+                    let globals = Globals::from_resources(game_io);
 
                     let message = globals.translate(message_key);
                     let interface = TextboxMessage::new(message);
@@ -688,8 +684,6 @@ impl SyncDataScene {
         while let Ok(event) = self.event_receiver.try_recv() {
             match event {
                 Event::RequestSyncWith { address, uuid } => {
-                    log::debug!("Requesting Sync with {address:?}");
-
                     self.requesting_connection_with = Some((address, uuid));
                     self.accepted_sync = true;
                     self.start_connection(game_io, address);

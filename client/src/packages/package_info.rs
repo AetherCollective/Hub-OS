@@ -10,6 +10,7 @@ pub struct ChildPackageInfo {
     pub path: String,
 }
 
+#[derive(Clone)]
 pub struct PackageInfo {
     pub id: PackageId,
     pub past_ids: Vec<PackageId>,
@@ -104,7 +105,6 @@ impl PackageInfo {
             self.process_dependencies(dep_table, "cards", PackageCategory::Card);
             self.process_dependencies(dep_table, "characters", PackageCategory::Character);
             self.process_dependencies(dep_table, "libraries", PackageCategory::Library);
-            self.process_dependencies(dep_table, "elements", PackageCategory::Element);
             self.process_dependencies(dep_table, "statuses", PackageCategory::Status);
             self.process_dependencies(dep_table, "tile_states", PackageCategory::TileState);
         }

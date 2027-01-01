@@ -31,8 +31,6 @@ config-clear-cache-error = Failed to clear cache.
 config-clear-cache-connected-error = You should jack out before clearing cache.
 config-input-delay-label = Input Delay
 config-relay-label = Use Relay
-config-ipv4-only = IPv4 Only
-config-ipv4-only-launch-warning = IPv4 Only is enabled, you may run into issues connecting with other players
 config-package-update-check-on-launch = Update Scan
 
 config-relay-auto = Auto
@@ -107,8 +105,6 @@ config-view-credits-label = Credits
 config-visit-discord-label = Discord
 config-visit-website-label = Website
 config-view-third-party-licenses-label = Third Party Licenses
-config-version-label = Version {$version}
-config-view-fonts-label = View Fonts
 
 config-value-true = On
 config-value-false = Off

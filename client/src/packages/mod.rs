@@ -1,7 +1,6 @@
 mod augment_package;
 mod card_package;
 mod character_package;
-mod element_package;
 mod encounter_package;
 mod library_package;
 mod package;
@@ -17,7 +16,6 @@ mod tile_state_package;
 pub use augment_package::*;
 pub use card_package::*;
 pub use character_package::*;
-pub use element_package::*;
 pub use encounter_package::*;
 pub use library_package::*;
 pub use package::*;

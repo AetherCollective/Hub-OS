@@ -353,16 +353,10 @@ pub fn inject_entity_api(lua_api: &mut BattleLuaApi) {
         },
     );
 
-    getter::<&Entity, _>(
-        lua_api,
-        "movement_offset_multi",
-        |entity: &Entity, lua, _: ()| {
-            lua.pack_multi((entity.movement_offset.x, entity.movement_offset.y))
-        },
-    );
     getter::<&Entity, _>(lua_api, "movement_offset", |entity: &Entity, lua, _: ()| {
         lua.pack_multi(LuaVector::from(entity.movement_offset))
     });
+
     setter(
         lua_api,
         "set_movement_offset",
@@ -372,12 +366,10 @@ pub fn inject_entity_api(lua_api: &mut BattleLuaApi) {
         },
     );
 
-    getter::<&Entity, _>(lua_api, "offset_multi", |entity: &Entity, lua, _: ()| {
-        lua.pack_multi((entity.offset.x, entity.offset.y))
-    });
     getter::<&Entity, _>(lua_api, "offset", |entity: &Entity, lua, _: ()| {
         lua.pack_multi(LuaVector::from(entity.offset))
     });
+
     setter(
         lua_api,
         "set_offset",
@@ -1581,6 +1573,65 @@ fn inject_character_api(lua_api: &mut BattleLuaApi) {
 }
 
 fn inject_spell_api(lua_api: &mut BattleLuaApi) {
+    lua_api.add_dynamic_function(HIT_PROPS_TABLE, "new", |_, lua, params| {
+        let (damage, flags, element, mut rest): (
+            i32,
+            HitFlags,
+            Element,
+            rollback_mlua::MultiValue,
+        ) = lua.unpack_multi(params)?;
+
+        let middle_param = rest.pop_front().unwrap_or(rollback_mlua::Value::Nil);
+
+        let secondary_element: Element;
+        let context: Option<AttackContext>;
+
+        match lua.unpack(middle_param.clone()) {
+            Ok(element) => {
+                secondary_element = element;
+                context = if let Some(context_value) = rest.pop_front() {
+                    lua.unpack::<Option<AttackContext>>(context_value)?
+                } else {
+                    None
+                }
+            }
+            Err(_) => {
+                secondary_element = Element::None;
+                context = lua.unpack(middle_param)?;
+            }
+        };
+
+        let drag = lua.unpack_multi::<Option<Drag>>(rest)?.unwrap_or_default();
+
+        lua.pack_multi(HitProperties {
+            damage,
+            flags,
+            durations: Default::default(),
+            element,
+            secondary_element,
+            drag,
+            context: context.unwrap_or_default(),
+        })
+    });
+
+    lua_api.add_dynamic_function(HIT_PROPS_TABLE, "from_card", |_, lua, params| {
+        let (card_properties, context, drag): (
+            CardProperties,
+            Option<AttackContext>,
+            Option<Drag>,
+        ) = lua.unpack_multi(params)?;
+
+        lua.pack_multi(HitProperties {
+            damage: card_properties.damage,
+            flags: card_properties.hit_flags,
+            durations: card_properties.status_durations,
+            element: card_properties.element,
+            secondary_element: card_properties.secondary_element,
+            drag: drag.unwrap_or_default(),
+            context: context.unwrap_or_default(),
+        })
+    });
+
     setter(
         lua_api,
         "set_tile_highlight",
@@ -2317,32 +2368,6 @@ fn inject_player_api(lua_api: &mut BattleLuaApi) {
         },
     );
 
-    lua_api.add_dynamic_function(
-        ENTITY_TABLE,
-        "charge_position_multi",
-        |api_ctx, lua, params| {
-            let table: rollback_mlua::Table = lua.unpack_multi(params)?;
-
-            let id: EntityId = table.raw_get("#id")?;
-
-            let api_ctx = &mut *api_ctx.borrow_mut();
-            let simulation = &mut api_ctx.simulation;
-            let entities = &mut simulation.entities;
-
-            let (entity, player) = entities
-                .query_one_mut::<(&mut Entity, &Player)>(id.into())
-                .map_err(|_| entity_not_found())?;
-
-            let offset = simulation
-                .sprite_trees
-                .get(entity.sprite_tree_index)
-                .map(|sprite_tree| player.card_charge.sprite_offset(sprite_tree))
-                .unwrap_or_default();
-
-            lua.pack_multi((offset.x, offset.y))
-        },
-    );
-
     lua_api.add_dynamic_function(ENTITY_TABLE, "charge_position", |api_ctx, lua, params| {
         let table: rollback_mlua::Table = lua.unpack_multi(params)?;
 
@@ -2651,11 +2676,8 @@ fn inject_player_api(lua_api: &mut BattleLuaApi) {
 
             let mut card_properties =
                 if let Some(package) = card_packages.package_or_fallback(ns, &card.package_id) {
-                    let element_registry = &api_ctx.resources.element_registry;
                     let status_registry = &api_ctx.resources.status_registry;
-                    package
-                        .card_properties
-                        .to_bindable(element_registry, status_registry)
+                    package.card_properties.to_bindable(status_registry)
                 } else {
                     CardProperties::default()
                 };

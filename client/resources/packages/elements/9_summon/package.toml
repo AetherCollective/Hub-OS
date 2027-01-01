@@ -1,6 +1,0 @@
-[package]
-category = "element"
-id = "dev.hubos.Elements.09.Summon"
-name = "Summon"
-icon_texture_path = "icon.png"
-element_name = "Summon"

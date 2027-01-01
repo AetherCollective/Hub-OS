@@ -27,10 +27,9 @@ pub enum Event {
     AugmentManager(PackageManager<AugmentPackage>),
     StatusManager(PackageManager<StatusPackage>),
     TileStateManager(PackageManager<TileStatePackage>),
-    ElementManager(PackageManager<ElementPackage>),
     LibraryManager(PackageManager<LibraryPackage>),
     CharacterManager(PackageManager<CharacterPackage>),
-    ModsLoaded(StringInterner),
+    ModsLoaded,
     ReceivedLatestHashes(Vec<(PackageCategory, PackageId, FileHash)>),
     Done,
 }
@@ -53,7 +52,7 @@ pub struct BootStage2 {
 }
 
 impl BootStage2 {
-    pub fn new(game_io: &mut GameIO) -> BootStage2 {
+    pub fn new(game_io: &GameIO) -> BootStage2 {
         Tip::log_random(game_io);
 
         let globals = Globals::from_resources(game_io);
@@ -187,19 +186,13 @@ impl BootStage2 {
                 Event::TileStateManager(tile_state_packages) => {
                     globals.tile_state_packages = tile_state_packages;
                 }
-                Event::ElementManager(element_packages) => {
-                    globals.element_packages = element_packages;
-                }
                 Event::LibraryManager(library_packages) => {
                     globals.library_packages = library_packages;
                 }
                 Event::CharacterManager(character_packages) => {
                     globals.character_packages = character_packages;
                 }
-                Event::ModsLoaded(interner) => {
-                    globals.string_interner = interner;
-                    globals.element_map.rebuild(&globals.element_packages);
-
+                Event::ModsLoaded => {
                     if globals.config.package_update_check_on_launch {
                         self.status_label.text = globals.translate("boot-checking-for-updates");
                         self.update_progress_bar(0.0);
@@ -340,24 +333,21 @@ impl Scene for BootStage2 {
 
 struct BootStage2Thread {
     sender: flume::Sender<Event>,
-    string_interner: StringInterner,
     assets: LocalAssetManager,
     child_packages: Vec<(ChildPackageInfo, PackageNamespace)>,
     hashes: HashSet<FileHash>,
 }
 
 impl BootStage2Thread {
-    fn spawn(game_io: &mut GameIO) -> (flume::Sender<Event>, flume::Receiver<Event>) {
+    fn spawn(game_io: &GameIO) -> (flume::Sender<Event>, flume::Receiver<Event>) {
         let (sender, receiver) = flume::unbounded();
-        let globals = Globals::from_resources_mut(game_io);
-        let string_interner = std::mem::take(&mut globals.string_interner);
+        let globals = Globals::from_resources(game_io);
         let assets = globals.assets.clone();
 
         let thread_sender = sender.clone();
         std::thread::spawn(move || {
             let mut context = Self {
                 sender: thread_sender,
-                string_interner,
                 assets,
                 child_packages: Vec::new(),
                 hashes: HashSet::new(),
@@ -366,10 +356,6 @@ impl BootStage2Thread {
             let _ = (move || -> anyhow::Result<()> {
                 context.load_audio()?;
                 context.load_packages()?;
-
-                // return string interner
-                let event = Event::ModsLoaded(context.string_interner);
-                context.sender.send(event)?;
                 Ok(())
             })();
         });
@@ -482,12 +468,6 @@ impl BootStage2Thread {
 
         self.sender.send(Event::AugmentManager(augment_packages))?;
 
-        // load elements
-        let element_packages =
-            self.load_category(PackageCategory::Element, "boot-loading-element-mods")?;
-
-        self.sender.send(Event::ElementManager(element_packages))?;
-
         // load statuses
         let status_packages =
             self.load_category(PackageCategory::Status, "boot-loading-status-mods")?;
@@ -512,6 +492,9 @@ impl BootStage2Thread {
 
         // clean cache
         self.clean_cache_folder()?;
+
+        // complete
+        self.sender.send(Event::ModsLoaded)?;
 
         Ok(())
     }
@@ -548,7 +531,6 @@ impl BootStage2Thread {
         label_translation_key: &'static str,
     ) -> anyhow::Result<()> {
         package_manager.load_packages_in_folder(
-            &mut self.string_interner,
             &self.assets,
             namespace,
             path,
@@ -598,11 +580,7 @@ impl BootStage2Thread {
 
             self.sender.send(Event::ProgressUpdate(status_update))?;
 
-            character_packages.load_child_package(
-                &mut self.string_interner,
-                *namespace,
-                child_package,
-            );
+            character_packages.load_child_package(*namespace, child_package);
         }
 
         self.sender

@@ -136,7 +136,6 @@ impl BattleScene {
             }
 
             globals.assets.remove_unused_virtual_zips();
-            globals.string_interner.sweep();
         }
 
         if props.simulation_and_resources.is_none() {

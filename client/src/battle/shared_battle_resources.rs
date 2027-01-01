@@ -1,6 +1,6 @@
 use super::external_events::ExternalEvents;
 use super::{BattleConfig, BattleMeta, BattleSimulation, StatusRegistry, TileState};
-use crate::battle::{BattleAudioTracking, ElementRegistry};
+use crate::battle::BattleAudioTracking;
 use crate::bindable::{AuxVariable, MathExpr};
 use crate::lua_api::BattleVmManager;
 use crate::packages::{PackageInfo, PackageNamespace};
@@ -21,7 +21,6 @@ use std::sync::Arc;
 pub struct SharedBattleResources {
     pub config: RefCell<BattleConfig>,
     pub vm_manager: BattleVmManager,
-    pub element_registry: ElementRegistry,
     pub status_registry: StatusRegistry,
     pub recipe_animator: Animator,
     pub recipes: CardRecipes,
@@ -55,7 +54,6 @@ impl SharedBattleResources {
         Self {
             config: RefCell::new(BattleConfig::new(globals, meta.player_count)),
             vm_manager: BattleVmManager::new(),
-            element_registry: Default::default(),
             status_registry: StatusRegistry::new(),
             recipe_animator: Animator::load_new(assets, ResourcePaths::BATTLE_RECIPE_ANIMATION)
                 .with_state("DEFAULT"),
@@ -128,10 +126,7 @@ impl SharedBattleResources {
         simulation: &mut BattleSimulation,
         dependencies: &[(&PackageInfo, PackageNamespace)],
     ) {
-        // register elements
-        self.element_registry.init(game_io, dependencies);
-
-        // load elements + statuses + tile states first
+        // load tile states + statuses first
         BattleVmManager::init_dependency_vms(
             game_io,
             self,
@@ -139,7 +134,7 @@ impl SharedBattleResources {
             dependencies.iter().filter(|(p, _)| {
                 matches!(
                     p.category,
-                    PackageCategory::Element | PackageCategory::TileState | PackageCategory::Status
+                    PackageCategory::TileState | PackageCategory::Status
                 )
             }),
         );
@@ -159,7 +154,7 @@ impl SharedBattleResources {
             dependencies.iter().filter(|(p, _)| {
                 !matches!(
                     p.category,
-                    PackageCategory::Element | PackageCategory::TileState | PackageCategory::Status
+                    PackageCategory::TileState | PackageCategory::Status
                 )
             }),
         );

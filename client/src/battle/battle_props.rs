@@ -75,7 +75,7 @@ impl PlayerSetup {
         let globals = Globals::from_resources(game_io);
         let global_save = &globals.global_save;
         let restrictions = &globals.restrictions;
-        let mut deck_restrictions = restrictions.base_deck_restrictions().clone();
+        let mut deck_restrictions = restrictions.base_deck_restrictions();
 
         let player_package = global_save.player_package(game_io).unwrap();
         let player_package_info = &player_package.package_info;
@@ -120,6 +120,8 @@ impl PlayerSetup {
         let mut deck = global_save.active_deck().cloned().unwrap_or_default();
         deck.conform(game_io, ns, &deck_restrictions);
 
+        let recipes = deck.resolve_relevant_recipes(game_io, restrictions, ns);
+
         // memories
         let memories = global_save
             .memories
@@ -127,7 +129,7 @@ impl PlayerSetup {
             .cloned()
             .unwrap_or_default();
 
-        let mut setup = Self {
+        Self {
             package_id: player_package_info.id.clone(),
             script_enabled,
             health: (player_package.health + health_boost).max(1),
@@ -135,7 +137,7 @@ impl PlayerSetup {
             emotion: Emotion::default(),
             index: 0,
             deck,
-            recipes: Default::default(),
+            recipes,
             blocks,
             drives,
             memories,
@@ -143,51 +145,6 @@ impl PlayerSetup {
             local: true,
             connected: true,
             buffer: PlayerInputBuffer::new_with_delay(globals.config.input_delay as _),
-        };
-
-        setup.resolve_relevant_recipes(game_io, restrictions, ns);
-
-        setup
-    }
-
-    fn resolve_relevant_recipes(
-        &mut self,
-        game_io: &GameIO,
-        restrictions: &Restrictions,
-        ns: PackageNamespace,
-    ) {
-        let globals = Globals::from_resources(game_io);
-        let mut pending_triplets: Vec<_> = self.direct_dependency_triplets(game_io).collect();
-
-        while !pending_triplets.is_empty() {
-            let mut recipes = std::mem::take(&mut self.recipes);
-
-            for (info, _) in globals.package_dependency_iter(pending_triplets.drain(..)) {
-                if info.category != PackageCategory::Card {
-                    continue;
-                }
-
-                let Some(package) = globals.card_packages.package(ns, &info.id) else {
-                    continue;
-                };
-
-                for id in globals.card_recipes.related_output(ns, package) {
-                    if recipes.contains(&id) {
-                        continue;
-                    }
-
-                    let triplet = (PackageCategory::Card, ns, id.clone());
-
-                    if !restrictions.validate_package_tree(game_io, triplet.clone()) {
-                        continue;
-                    }
-
-                    pending_triplets.push(triplet);
-                    recipes.push(id);
-                }
-            }
-
-            self.recipes = recipes;
         }
     }
 
@@ -286,11 +243,6 @@ impl BattleMeta {
             .flatten()
             .map(|package| package.package_info().triplet());
 
-        let element_triplet_iter = globals
-            .element_packages
-            .packages(PackageNamespace::BuiltIn)
-            .map(|package| package.package_info.triplet());
-
         let status_triplet_iter = globals
             .status_packages
             .packages(PackageNamespace::BuiltIn)
@@ -301,8 +253,7 @@ impl BattleMeta {
             .packages(PackageNamespace::BuiltIn)
             .map(|package| package.package_info.triplet());
 
-        let mut built_in_dependencies = element_triplet_iter
-            .chain(status_triplet_iter)
+        let mut built_in_dependencies = status_triplet_iter
             .chain(tile_state_triplet_iter)
             .collect::<Vec<_>>();
 
@@ -420,8 +371,6 @@ impl BattleMeta {
             globals.unload_package(category, namespace, &id);
             globals.load_package(category, namespace, &path);
         }
-
-        globals.string_interner.sweep();
     }
 }
 

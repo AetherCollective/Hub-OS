@@ -1,9 +1,8 @@
 use super::*;
 use crate::render::ui::{PackageListing, PackagePreviewData};
-use crate::resources::StringInterner;
 use packets::structures::FileHash;
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct CharacterPackage {
     pub package_info: PackageInfo,
 }
@@ -33,11 +32,7 @@ impl Package for CharacterPackage {
         }
     }
 
-    fn load_new(
-        _: &mut StringInterner,
-        package_info: PackageInfo,
-        _package_table: toml::Table,
-    ) -> Self {
+    fn load_new(package_info: PackageInfo, _package_table: toml::Table) -> Self {
         Self { package_info }
     }
 }

@@ -897,7 +897,7 @@ impl Action {
 
 #[derive(Clone)]
 pub struct ActionAttachment {
-    pub point_name: Option<String>,
+    pub point_name: String,
     pub sprite_index: GenerationalIndex,
     pub animator_index: GenerationalIndex,
     pub parent_animator_index: GenerationalIndex,
@@ -905,7 +905,7 @@ pub struct ActionAttachment {
 
 impl ActionAttachment {
     pub fn new(
-        point_name: Option<String>,
+        point_name: String,
         sprite_index: GenerationalIndex,
         animator_index: GenerationalIndex,
         parent_animator_index: GenerationalIndex,
@@ -932,19 +932,13 @@ impl ActionAttachment {
         animator.apply(sprite_node);
 
         // attach to point
-        sprite_node.set_visible(false);
-
-        if let Some(parent_animator) = animators.get_mut(self.parent_animator_index) {
-            let point = if let Some(point_name) = &self.point_name {
-                parent_animator.point(point_name)
-            } else {
-                Some(parent_animator.origin())
-            };
-
-            if let Some(point) = point {
-                sprite_node.set_offset(point - parent_animator.origin());
-                sprite_node.set_visible(true);
-            }
+        if let Some(parent_animator) = animators.get_mut(self.parent_animator_index)
+            && let Some(point) = parent_animator.point(&self.point_name)
+        {
+            sprite_node.set_offset(point - parent_animator.origin());
+            sprite_node.set_visible(true);
+        } else {
+            sprite_node.set_visible(false);
         }
     }
 

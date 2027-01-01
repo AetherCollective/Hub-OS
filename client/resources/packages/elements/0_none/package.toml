@@ -1,6 +1,0 @@
-[package]
-category = "element"
-id = "dev.hubos.Elements.00.None"
-name = "None"
-icon_texture_path = "icon.png"
-element_name = "None"

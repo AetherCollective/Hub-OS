@@ -1,6 +1,6 @@
 use super::{BlockPreview, ElementSprite, FontName, Text};
-use crate::bindable::CardClass;
-use crate::packages::{ElementName, PackageNamespace};
+use crate::bindable::{CardClass, Element};
+use crate::packages::PackageNamespace;
 use crate::render::ui::PackageListing;
 use crate::render::{Animator, SpriteColorQueue};
 use crate::requests::request_package_preview;
@@ -16,13 +16,13 @@ pub enum PackagePreviewData {
     Card {
         class: CardClass,
         codes: Vec<String>,
-        element: ElementName,
-        secondary_element: ElementName,
+        element: Element,
+        secondary_element: Element,
         damage: i32,
         can_boost: bool,
     },
     Player {
-        element: ElementName,
+        element: Element,
         health: i32,
     },
     Augment {
@@ -36,7 +36,6 @@ pub enum PackagePreviewData {
     },
     Pack,
     Library,
-    Element,
     Status,
     Resource,
     TileState,
@@ -58,7 +57,6 @@ impl PackagePreviewData {
                 Some(PackageCategory::Library)
             }
             PackagePreviewData::Resource => Some(PackageCategory::Resource),
-            PackagePreviewData::Element => Some(PackageCategory::Element),
             PackagePreviewData::Status => Some(PackageCategory::Status),
             PackagePreviewData::TileState => Some(PackageCategory::TileState),
             _ => None,
@@ -127,10 +125,6 @@ impl PackagePreview {
             }
             PackageCategory::Library => {
                 let package = globals.library_packages.package(ns, &listing.id)?;
-                Some(assets.new_sprite(game_io, &package.preview_texture_path))
-            }
-            PackageCategory::Element => {
-                let package = globals.element_packages.package(ns, &listing.id)?;
                 Some(assets.new_sprite(game_io, &package.preview_texture_path))
             }
             PackageCategory::Status => {
@@ -266,22 +260,21 @@ impl PackagePreview {
                 const ITEM_MARGIN: f32 = 1.0;
 
                 // primary element
-                let mut element_sprite = ElementSprite::new_from_local(game_io, element);
+                let mut element_sprite = ElementSprite::new(game_io, *element);
 
                 let element_position = animator.point_or_zero("PRIMARY_ELEMENT");
                 element_sprite.set_position(element_position);
 
-                self.sprites.extend(element_sprite.into_sprites(game_io));
+                self.sprites.push(element_sprite);
 
                 // secondary element
-                if secondary_element.is_none() {
-                    let mut element_sprite =
-                        ElementSprite::new_from_local(game_io, secondary_element);
+                if *secondary_element != Element::None {
+                    let mut element_sprite = ElementSprite::new(game_io, *secondary_element);
 
                     let element_position = animator.point_or_zero("SECONDARY_ELEMENT");
                     element_sprite.set_position(element_position);
 
-                    self.sprites.extend(element_sprite.into_sprites(game_io));
+                    self.sprites.push(element_sprite);
                 }
 
                 // damage
@@ -314,11 +307,11 @@ impl PackagePreview {
                 }
 
                 // element
-                let mut element_sprite = ElementSprite::new_from_local(game_io, element);
+                let mut element_sprite = ElementSprite::new(game_io, *element);
 
                 let element_position = animator.point_or_zero("PRIMARY_ELEMENT");
                 element_sprite.set_position(element_position);
-                self.sprites.extend(element_sprite.into_sprites(game_io));
+                self.sprites.push(element_sprite);
 
                 // health bg
                 let mut health_sprite = assets.new_sprite(game_io, ResourcePaths::PACKAGE_PREVIEW);

@@ -1,7 +1,0 @@
-[package]
-category = "element"
-id = "dev.hubos.Elements.01.Fire"
-name = "Fire"
-icon_texture_path = "icon.png"
-element_name = "Fire"
-weaknesses = ["Aqua"]

@@ -296,8 +296,7 @@ impl BattleRecording {
             }
         }
 
-        let globals = Globals::from_resources_mut(game_io);
+        let globals = Globals::from_resources(game_io);
         globals.assets.remove_unused_virtual_zips();
-        globals.string_interner.sweep();
     }
 }

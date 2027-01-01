@@ -518,9 +518,7 @@ impl TextInput {
         }
     }
 
-    fn update_view_offset(&mut self, mut bounds: Rect) {
-        bounds.set_position(Vec2::ZERO);
-
+    fn update_view_offset(&mut self, bounds: Rect) {
         let caret_position = self.caret_position(bounds);
 
         // invert for simpler logic, view offset is (-Infinity, 0.0] otherwise
@@ -532,11 +530,8 @@ impl TextInput {
             self.view_offset.y = (caret_position.y / page_height).floor() * page_height;
         } else {
             // horizontal scroll
-
-            // making sure the caret isn't too far left
             self.view_offset.x = self.view_offset.x.min(caret_position.x);
 
-            // making sure the caret isn't too far right
             // + 1.0 for caret width
             if self.view_offset.x + bounds.width < caret_position.x + 1.0 {
                 self.view_offset.x = caret_position.x - bounds.width + 1.0;

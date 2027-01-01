@@ -54,9 +54,8 @@ pub fn inject_action_api(lua_api: &mut BattleLuaApi) {
             let mut card_properties = if let Some(package) =
                 card_packages.package_or_fallback(namespace, &package_id)
             {
-                let element_registry = &api_ctx.resources.element_registry;
                 let status_registry = &api_ctx.resources.status_registry;
-                package.card_properties.to_bindable(element_registry,status_registry)
+                package.card_properties.to_bindable(status_registry)
             } else {
                 log::warn!("Failed to create card properties, missing {package_id:?} in namespace {namespace:?}");
                 CardProperties::default()
@@ -495,7 +494,7 @@ fn inject_step_api(lua_api: &mut BattleLuaApi) {
 
 pub fn inject_attachment_api(lua_api: &mut BattleLuaApi) {
     lua_api.add_dynamic_function(ACTION_TABLE, "create_attachment", |api_ctx, lua, params| {
-        let (action_table, point_name): (rollback_mlua::Table, Option<String>) =
+        let (action_table, point_name): (rollback_mlua::Table, String) =
             lua.unpack_multi(params)?;
 
         let action_id: GenerationalIndex = action_table.raw_get("#id")?;
@@ -529,7 +528,7 @@ pub fn inject_attachment_api(lua_api: &mut BattleLuaApi) {
         ATTACHMENT_TABLE,
         "create_attachment",
         |api_ctx, lua, params| {
-            let (parent_table, point_name): (rollback_mlua::Table, Option<String>) =
+            let (parent_table, point_name): (rollback_mlua::Table, String) =
                 lua.unpack_multi(params)?;
 
             let action_id: GenerationalIndex = parent_table.raw_get("#id")?;
@@ -579,7 +578,7 @@ fn shared_attachment_constructor<'lua>(
     api_ctx: &mut BattleScriptContext,
     lua: &'lua rollback_mlua::Lua,
     action_id: GenerationalIndex,
-    point_name: Option<String>,
+    point_name: String,
     parent_index: Option<GenerationalIndex>,
 ) -> rollback_mlua::Result<rollback_mlua::Table<'lua>> {
     let simulation = &mut api_ctx.simulation;

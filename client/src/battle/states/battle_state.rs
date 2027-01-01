@@ -666,13 +666,7 @@ impl BattleState {
                 aux_prop.process_body(&body_params);
 
                 for (_, hit_props) in &living.pending_defense {
-                    aux_prop.process_hit(
-                        resources,
-                        entity,
-                        living.health,
-                        living.max_health,
-                        hit_props,
-                    );
+                    aux_prop.process_hit(entity, living.health, living.max_health, hit_props);
                 }
             }
 
@@ -687,10 +681,7 @@ impl BattleState {
                 let original_damage = hit_props.damage;
 
                 // apply pre hit aux props
-                let Ok((entity, living)) = simulation
-                    .entities
-                    .query_one_mut::<(&Entity, &mut Living)>(id)
-                else {
+                let Ok(living) = simulation.entities.query_one_mut::<&mut Living>(id) else {
                     break;
                 };
 
@@ -701,16 +692,6 @@ impl BattleState {
                         total_pre_hit_damage,
                     );
                     aux_prop.mark_tested();
-
-                    if !aux_prop.hit_passes_tests(
-                        resources,
-                        entity,
-                        living.health,
-                        living.max_health,
-                        &hit_props,
-                    ) {
-                        continue;
-                    }
 
                     if !aux_prop.passed_all_tests() {
                         continue;

@@ -1,5 +1,5 @@
 use super::errors::{animator_not_found, sprite_not_found};
-use super::{ANIMATION_TABLE, BattleLuaApi};
+use super::{BattleLuaApi, ANIMATION_TABLE};
 use crate::battle::{BattleAnimator, BattleCallback, DerivedAnimationFrame};
 use crate::bindable::{GenerationalIndex, LuaVector};
 use crate::lua_api::helpers::{absolute_path, inherit_metatable};
@@ -104,12 +104,6 @@ pub fn inject_animation_api(lua_api: &mut BattleLuaApi) {
         lua.pack_multi(())
     });
 
-    getter(lua_api, "duration", |animator, lua, _: ()| {
-        let frames = animator.animator().current_frame_list();
-        let duration = frames.map(|f| f.duration()).unwrap_or_default();
-        lua.pack_multi(duration)
-    });
-
     getter(lua_api, "completed", |animator, lua, _: ()| {
         lua.pack_multi(animator.is_complete())
     });
@@ -194,28 +188,9 @@ pub fn inject_animation_api(lua_api: &mut BattleLuaApi) {
         lua.pack_multi(animator.point(&name).is_some())
     });
 
-    getter(lua_api, "get_point_multi", |animator, lua, name: String| {
-        let point = animator.point(&name).unwrap_or_default();
-        lua.pack_multi((point.x, point.y))
-    });
-
     getter(lua_api, "get_point", |animator, lua, name: String| {
         lua.pack_multi(LuaVector::from(animator.point(&name).unwrap_or_default()))
     });
-
-    getter(
-        lua_api,
-        "relative_point_multi",
-        |animator, lua, (point_name, origin_name): (String, Option<String>)| {
-            let point = animator.point(&point_name).unwrap_or_default();
-            let origin = origin_name
-                .and_then(|name| animator.point(&name))
-                .unwrap_or_else(|| animator.origin());
-            let relative_point = point - origin;
-
-            lua.pack_multi((relative_point.x, relative_point.y))
-        },
-    );
 
     getter(
         lua_api,
