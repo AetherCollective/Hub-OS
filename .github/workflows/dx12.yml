@@ -15,20 +15,37 @@ jobs:
     timeout-minutes: 100
     outputs:
       revision: ${{ steps.sync.outputs.revision }}
+      tag: ${{ steps.sync.outputs.tag }}
+      stamp: ${{ steps.sync.outputs.stamp }}
     steps:
       - name: Check out fork history
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Merge latest upstream changes for the build
+      - name: Select newest stable 0.114 release and check out its exact source
         id: sync
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git fetch https://github.com/Hub-OS/Hub-OS.git refs/heads/main
-          rev=$(git rev-parse FETCH_HEAD)
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]] && git merge-base --is-ancestor "$rev" HEAD; then exit 0; fi
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com merge --no-edit "$rev"
+          tag=$(gh api --paginate 'repos/Hub-OS/Hub-OS/releases?per_page=100' \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' |
+            grep -E '^0\.114\.[0-9]+$' | sort -V | tail -1)
+          [[ "$tag" =~ ^0\.114\.[0-9]+$ ]]
+          git fetch --no-tags https://github.com/Hub-OS/Hub-OS.git "refs/tags/$tag"
+          rev=$(git rev-parse 'FETCH_HEAD^{commit}')
+          echo "Selected $tag at $rev"
+          stamp="$tag $rev $(git rev-parse HEAD:.github/dx12.mjs) $(git rev-parse HEAD:.github/workflows/dx12.yml)"
+          if [[ "$GITHUB_EVENT_NAME" == schedule && -f .github/dx12-release ]] && [[ "$(cat .github/dx12-release)" == "$stamp" ]]; then
+            echo "This release and patch were already built."
+            exit 0
+          fi
+          git switch --detach "$rev"
+          git restore --source="$GITHUB_SHA" --worktree -- .github/dx12.mjs
+          python3 -c 'import sys,tomllib; v=tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"]; sys.exit(0 if v==sys.argv[1] else "Release version mismatch: "+v)' "$tag"
           echo "revision=$rev" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "stamp=$stamp" >> "$GITHUB_OUTPUT"
       - name: Refresh Ubuntu package lists
         if: steps.sync.outputs.revision
         run: sudo apt-get update
@@ -64,7 +81,7 @@ jobs:
         if: steps.sync.outputs.revision
         uses: actions/upload-artifact@v4
         with:
-          name: hub-os-windows-dx12-${{ steps.sync.outputs.revision }}
+          name: hub-os-windows-dx12-${{ steps.sync.outputs.tag }}
           path: |
             hub_os.exe
             SHA256SUMS
@@ -80,14 +97,19 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Sync fork after successful build
+      - name: Record successful release source and retain fork automation
         env:
           REV: ${{ needs.build.outputs.revision }}
+          TAG: ${{ needs.build.outputs.tag }}
+          STAMP: ${{ needs.build.outputs.stamp }}
         run: |
-          git fetch https://github.com/Hub-OS/Hub-OS.git "$REV"
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com merge --no-ff --no-commit "$REV"
-          git restore --source="$GITHUB_SHA" --staged --worktree .github/workflows
-          if git rev-parse -q --verify MERGE_HEAD; then
-            git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Sync Hub OS and preserve fork workflows"
+          git fetch --no-tags https://github.com/Hub-OS/Hub-OS.git "refs/tags/$TAG"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$REV"
+          # Snapshot the release without merging development history into the build.
+          git restore --source="$REV" --staged -- . ':(exclude).github'
+          printf '%s\n' "$STAMP" > .github/dx12-release
+          git add .github/dx12-release
+          if ! git diff --cached --quiet; then
+            git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Track Hub OS $TAG with DX12 and resize fixes"
+            git push origin HEAD:"$GITHUB_REF"
           fi
-          git push origin HEAD:"$GITHUB_REF"
