@@ -10,5 +10,32 @@ const src = readFileSync(file,'utf8');
 const pattern = /backends:\s*Default::default\(\),/g;
 if (src.match(pattern)?.length !== 1) throw Error('Upstream backend setup changed. Review before building.');
 const patched = src.replace(pattern, 'backends: wgpu::Backends::DX12,');
-writeFileSync(file, patched);
+const start = patched.indexOf('fn resized(&mut self, size: UVec2) {');
+const end = patched.indexOf('fn ', start + 3);
+const body = patched.slice(start, end);
+const old = 'self.surface_config.width = size.x.max(1);';
+if (start < 0 || end < 0 || !body.includes(old) || !body.includes('self.size = size;') ||
+    !body.includes('self.surface_config.height = size.y.max(1);') ||
+    !body.includes('surface.configure(device, &self.surface_config);')) {
+  throw Error('Review changed SDL resize implementation');
+}
+const guarded = body.replace('self.size = size;', `let previous = (self.surface_config.width, self.surface_config.height);
+        let empty = size.x == 0 || size.y == 0;
+        let duplicate = previous == (size.x, size.y);
+        {
+            use std::io::Write;
+            if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open("dx12-resize.log") {
+                let _ = writeln!(file, "pid={} {}x{} -> {}x{} {}", std::process::id(),
+                    previous.0, previous.1, size.x, size.y,
+                    if empty { "skip empty" } else if duplicate { "skip duplicate" } else { "configure" });
+            }
+        }
+        if empty { return; }
+        self.size = size;`).replace(old, `if duplicate {
+            self.set_ime_cursor_area(self.ime_cursor_area);
+            return;
+        }
+        ` + old);
+writeFileSync(file, patched.slice(0, start) + guarded + patched.slice(end));
 console.log('Applied DX12 to', deps[0].source);
+
