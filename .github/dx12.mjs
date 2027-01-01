@@ -72,18 +72,37 @@ edit(pad, [['impl GameController {', `impl GameController {
 edit(manager, [
   ['pub struct GameInputManager {', `#[cfg(windows)]
 fn owns_foreground() -> bool {
+    type Hwnd = *mut std::ffi::c_void;
+    #[repr(C)]
+    struct GuiInfo {
+        size: u32, flags: u32,
+        active: Hwnd, focus: Hwnd, capture: Hwnd, menu: Hwnd, moved: Hwnd, caret: Hwnd,
+        caret_rect: [i32; 4],
+    }
     #[link(name = "user32")]
     unsafe extern "system" {
-        fn GetForegroundWindow() -> *mut std::ffi::c_void;
-        fn GetWindowThreadProcessId(hwnd: *mut std::ffi::c_void, pid: *mut u32) -> u32;
+        fn GetGUIThreadInfo(thread: u32, info: *mut GuiInfo) -> i32;
+        fn GetWindowThreadProcessId(hwnd: Hwnd, pid: *mut u32) -> u32;
     }
-    let mut pid = 0u32;
-    // The HWND is borrowed and the output pointer refers to a live local.
-    unsafe {
-        let hwnd = GetForegroundWindow();
-        !hwnd.is_null() && GetWindowThreadProcessId(hwnd, &mut pid) != 0
-            && pid == std::process::id()
+    // Zero requests the system foreground GUI thread. Deny input on transitions.
+    let mut owner = 0u32;
+    let allowed = unsafe {
+        let mut info: GuiInfo = std::mem::zeroed();
+        info.size = std::mem::size_of::<GuiInfo>() as u32;
+        GetGUIThreadInfo(0, &mut info) != 0 && !info.active.is_null()
+            && GetWindowThreadProcessId(info.active, &mut owner) != 0
+            && owner == std::process::id()
+    };
+    static LAST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
+    if LAST.swap(allowed as u8, std::sync::atomic::Ordering::Relaxed) != allowed as u8 {
+        use std::io::Write;
+        let pid = std::process::id();
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true)
+            .open(format!("gamepad-focus-{pid}.log")) {
+            let _ = writeln!(f, "{:?} pid={pid} gamepad_allowed={allowed}", std::time::SystemTime::now());
+        }
     }
+    allowed
 }
 
 pub struct GameInputManager {
@@ -107,5 +126,5 @@ edit('client/src/saves/config.rs', [
 edit('client/src/resources/globals.rs', [
   ['let config = Config::load(&assets);', `let config = Config::load(&assets);
         game_io.input_mut().allow_background_gamepad = config.background_input;
-        log::info!("Controller BackgroundInput = {}", config.background_input);`]
+        log::info!("Controller focus v2 BackgroundInput = {}", config.background_input);`]
 ]);
