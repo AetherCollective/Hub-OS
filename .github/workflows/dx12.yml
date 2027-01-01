@@ -10,32 +10,58 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
+    if: github.event.repository.private == false
     runs-on: ubuntu-latest
     timeout-minutes: 100
     outputs:
       revision: ${{ steps.sync.outputs.revision }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out fork history
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - id: sync
+      - name: Merge latest upstream changes for the build
+        id: sync
         run: |
           git fetch https://github.com/Hub-OS/Hub-OS.git refs/heads/main
           rev=$(git rev-parse FETCH_HEAD)
           if [[ "$GITHUB_EVENT_NAME" == schedule ]] && git merge-base --is-ancestor "$rev" HEAD; then exit 0; fi
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com merge --no-edit "$rev"
           echo "revision=$rev" >> "$GITHUB_OUTPUT"
-      - if: steps.sync.outputs.revision
+      - name: Refresh Ubuntu package lists
+        if: steps.sync.outputs.revision
+        run: sudo apt-get update
+      - name: Install MinGW Windows compiler
+        if: steps.sync.outputs.revision
+        run: sudo apt-get install -y mingw-w64
+      - name: Install Rust Windows target
+        if: steps.sync.outputs.revision
+        run: rustup target add x86_64-pc-windows-gnu
+      - name: Restore Rust dependencies and compiled crates
+        if: steps.sync.outputs.revision && github.event.repository.private == false
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: windows-gnu-${{ hashFiles('.github/dx12.mjs') }}
+          cache-bin: false
+          cache-workspace-crates: false
+          cache-on-failure: false
+      - name: Apply DX12 and window scaling patch
+        if: steps.sync.outputs.revision
+        run: node .github/dx12.mjs
+      - name: Compile Hub OS for Windows x64
+        if: steps.sync.outputs.revision
+        run: cargo build --locked --release -p hub_os --target x86_64-pc-windows-gnu
+      - name: Restore original framework source before cache save
+        if: steps.sync.outputs.revision
+        run: cp "$RUNNER_TEMP/original-window.rs" "$PATCHED_FILE"
+      - name: Package client and calculate SHA-256
+        if: steps.sync.outputs.revision
         run: |
-          sudo apt-get update
-          sudo apt-get install -y mingw-w64
-          rustup target add x86_64-pc-windows-gnu
-          node .github/dx12.mjs
-          cargo build --locked --release -p hub_os --target x86_64-pc-windows-gnu
           cp target/x86_64-pc-windows-gnu/release/hub_os.exe .
           sha256sum hub_os.exe > SHA256SUMS
-      - if: steps.sync.outputs.revision
+      - name: Upload Windows client and checksum
+        if: steps.sync.outputs.revision
         uses: actions/upload-artifact@v4
         with:
           name: hub-os-windows-dx12-${{ steps.sync.outputs.revision }}
@@ -50,10 +76,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out fork history
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - env:
+      - name: Sync fork after successful build
+        env:
           REV: ${{ needs.build.outputs.revision }}
         run: |
           git fetch https://github.com/Hub-OS/Hub-OS.git "$REV"

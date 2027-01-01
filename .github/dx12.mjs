@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 
@@ -30,6 +30,8 @@ if (first < 0 || last < first || body.slice(first,last).trim().replace(/\s+/g,' 
 const guarded = (body.slice(0,first) + body.slice(last)).replace('self.size = size;', `if size.x == 0 || size.y == 0 || self.size == size { return; }
         self.size = size;`);
 if (guarded.includes('surface.configure(')) throw Error('Unexpected resize configuration');
+if (process.env.RUNNER_TEMP) writeFileSync(join(process.env.RUNNER_TEMP, 'original-window.rs'), src);
 writeFileSync(file, patched.slice(0, start) + guarded + patched.slice(end));
+if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `PATCHED_FILE=${file}\n`);
 console.log('Applied DX12 to', deps[0].source);
 
