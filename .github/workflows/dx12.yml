@@ -1,5 +1,8 @@
 name: Hub OS Windows DX12
 on:
+  push:
+    branches: [main]
+    paths: ['.github/dx12.mjs', '.github/workflows/dx12.yml']
   workflow_dispatch:
   schedule:
     - cron: '23 */6 * * *'
@@ -62,7 +65,7 @@ jobs:
           cache-bin: false
           cache-workspace-crates: false
           cache-on-failure: false
-      - name: Apply DX12 and window scaling patch
+      - name: Apply DX12, resize and controller focus patches
         if: steps.sync.outputs.revision
         run: node .github/dx12.mjs
       - name: Compile Hub OS for Windows x64
@@ -70,7 +73,10 @@ jobs:
         run: cargo build --locked --release -p hub_os --target x86_64-pc-windows-gnu
       - name: Restore original framework source before cache save
         if: steps.sync.outputs.revision
-        run: cp "$RUNNER_TEMP/original-window.rs" "$PATCHED_FILE"
+        run: |
+          cp "$RUNNER_TEMP/original-window.rs" "$PATCHED_FILE"
+          cp "$RUNNER_TEMP/PAD.rs" "$PAD_FILE"
+          cp "$RUNNER_TEMP/MANAGER.rs" "$MANAGER_FILE"
       - name: Package client and calculate SHA-256
         if: steps.sync.outputs.revision
         run: |

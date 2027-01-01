@@ -35,3 +35,77 @@ writeFileSync(file, patched.slice(0, start) + guarded + patched.slice(end));
 if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `PATCHED_FILE=${file}\n`);
 console.log('Applied DX12 to', deps[0].source);
 
+
+// Gate physical gamepads once per frame. Keep keyboard, mouse and hotplug independent.
+function edit(path, changes) {
+  let text = readFileSync(path, 'utf8');
+  for (const [before, after] of changes) {
+    if (text.split(before).length !== 2) throw Error('Review input patch in ' + path + ': ' + before);
+    text = text.replace(before, () => after);
+  }
+  writeFileSync(path, text);
+}
+const crates = join(dirname(deps[0].manifest_path), '..');
+const pad = join(crates, 'input/src/game_controller.rs');
+const manager = join(crates, 'framework_core/src/common/game_input_manager.rs');
+for (const [key,path] of [['PAD',pad],['MANAGER',manager]]) {
+  writeFileSync(join(process.env.RUNNER_TEMP, key+'.rs'), readFileSync(path));
+  appendFileSync(process.env.GITHUB_ENV, key+'_FILE='+path+'\n');
+}
+edit(pad, [['impl GameController {', `impl GameController {
+    pub fn clear_background_input(&mut self) {
+        self.latest_button = None;
+        self.previous_buttons.clear();
+        self.pressed_buttons.clear();
+        self.raw_left_stick_x = 0.0;
+        self.raw_left_stick_y = 0.0;
+        self.raw_right_stick_x = 0.0;
+        self.raw_right_stick_y = 0.0;
+        self.left_stick_x = 0.0;
+        self.left_stick_y = 0.0;
+        self.right_stick_x = 0.0;
+        self.right_stick_y = 0.0;
+        self.left_trigger = 0.0;
+        self.right_trigger = 0.0;
+    }
+`]]);
+edit(manager, [
+  ['pub struct GameInputManager {', `#[cfg(windows)]
+fn owns_foreground() -> bool {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetForegroundWindow() -> *mut std::ffi::c_void;
+        fn GetWindowThreadProcessId(hwnd: *mut std::ffi::c_void, pid: *mut u32) -> u32;
+    }
+    let mut pid = 0u32;
+    // The HWND is borrowed and the output pointer refers to a live local.
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        !hwnd.is_null() && GetWindowThreadProcessId(hwnd, &mut pid) != 0
+            && pid == std::process::id()
+    }
+}
+
+pub struct GameInputManager {
+    pub allow_background_gamepad: bool,`],
+  ['controllers: Vec::new(),', 'controllers: Vec::new(),\n            allow_background_gamepad: false,'],
+  ['pub(crate) fn finalize_events(&mut self) {', `pub(crate) fn finalize_events(&mut self) {
+        #[cfg(windows)]
+        if !self.allow_background_gamepad && !self.controllers.is_empty() && !owns_foreground() {
+            for controller in &mut self.controllers {
+                controller.clear_background_input();
+            }
+            return;
+        }`]
+]);
+edit('client/src/saves/config.rs', [
+  ['pub controller_index: Option<usize>,', 'pub controller_index: Option<usize>,\n    pub background_input: bool,'],
+  ['controller_index: None,', 'controller_index: None,\n            background_input: false,'],
+  ['config.controller_index = properties.get("Index")', 'config.background_input = properties.get("BackgroundInput").is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));\n            config.controller_index = properties.get("Index")'],
+  ['writeln!(f, "[Controller]")?;', 'writeln!(f, "[Controller]")?;\n        writeln!(f, "BackgroundInput = {}", self.background_input)?;']
+]);
+edit('client/src/resources/globals.rs', [
+  ['let config = Config::load(&assets);', `let config = Config::load(&assets);
+        game_io.input_mut().allow_background_gamepad = config.background_input;
+        log::info!("Controller BackgroundInput = {}", config.background_input);`]
+]);
