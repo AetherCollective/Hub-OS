@@ -1,0 +1,65 @@
+name: Hub OS Windows DX12
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 */6 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: hub-os-dx12
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    outputs:
+      revision: ${{ steps.sync.outputs.revision }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: sync
+        run: |
+          git fetch https://github.com/Hub-OS/Hub-OS.git refs/heads/main
+          rev=$(git rev-parse FETCH_HEAD)
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]] && git merge-base --is-ancestor "$rev" HEAD; then exit 0; fi
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com merge --no-edit "$rev"
+          echo "revision=$rev" >> "$GITHUB_OUTPUT"
+      - if: steps.sync.outputs.revision
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64
+          rustup target add x86_64-pc-windows-gnu
+          node .github/dx12.mjs
+          cargo build --locked --release -p hub_os --target x86_64-pc-windows-gnu
+          cp target/x86_64-pc-windows-gnu/release/hub_os.exe .
+          sha256sum hub_os.exe > SHA256SUMS
+      - if: steps.sync.outputs.revision
+        uses: actions/upload-artifact@v4
+        with:
+          name: hub-os-windows-dx12-${{ steps.sync.outputs.revision }}
+          path: |
+            hub_os.exe
+            SHA256SUMS
+          if-no-files-found: error
+  sync:
+    needs: build
+    if: needs.build.outputs.revision && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - env:
+          REV: ${{ needs.build.outputs.revision }}
+        run: |
+          git fetch https://github.com/Hub-OS/Hub-OS.git "$REV"
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com merge --no-ff --no-commit "$REV"
+          git restore --source="$GITHUB_SHA" --staged --worktree .github/workflows
+          if git rev-parse -q --verify MERGE_HEAD; then
+            git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Sync Hub OS and preserve fork workflows"
+          fi
+          git push origin HEAD:"$GITHUB_REF"
